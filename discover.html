@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Discover</title>
+    <link rel="stylesheet" href="discover.css">
+</head>
+<body>
+    <div class="discover-backdrop" aria-hidden="true">
+        <div class="discover-backdrop__glow discover-backdrop__glow--left"></div>
+        <div class="discover-backdrop__glow discover-backdrop__glow--right"></div>
+        <div class="discover-backdrop__grain"></div>
+    </div>
+
+    <div class="dash-hamburger">
+        <button class="dash-hamburger__btn" aria-label="Toggle menu" aria-expanded="false" type="button">
+            <span class="dash-hamburger__line"></span>
+            <span class="dash-hamburger__line"></span>
+            <span class="dash-hamburger__line"></span>
+        </button>
+        <nav class="dash-hamburger__menu" aria-label="Quick navigation">
+            <a class="dash-hamburger__item" href="discover.html">Discover</a>
+            <a class="dash-hamburger__item" href="dashboard.html">Home</a>
+            <a class="dash-hamburger__item" href="#inspiration">Search</a>
+            <a class="dash-hamburger__item dash-hamburger__item--logout" href="/logout">Logout</a>
+        </nav>
+    </div>
+
+    <div class="dash-theme-toggle">
+        <button
+            class="dash-theme-toggle__switch"
+            id="theme-toggle-btn"
+            type="button"
+            aria-label="Toggle light and dark theme"
+            aria-pressed="false"
+        >
+            <span class="dash-theme-toggle__track">
+                <span class="dash-theme-toggle__icon dash-theme-toggle__icon--moon" aria-hidden="true">☾</span>
+                <span class="dash-theme-toggle__thumb"></span>
+                <span class="dash-theme-toggle__icon dash-theme-toggle__icon--sun" aria-hidden="true">☀</span>
+            </span>
+        </button>
+    </div>
+
+    <main class="discover-page">
+        <section class="discover-hero">
+            <p class="discover-hero__eyebrow">Discover</p>
+            <h1>Your local photographers for your next big milestone.</h1>
+            <p class="discover-hero__copy">
+                Choose the photographer that speaks to you and your vision.
+            </p>
+            <div class="discover-hero__actions">
+                <a class="discover-button discover-button--primary" href="#album-feed">Explore albums</a>
+                <a class="discover-button discover-button--ghost" href="dashboard.html">Back to dashboard</a>
+            </div>
+        </section>
+
+        <section id="album-feed" class="album-feed">
+            <div class="album-feed__header">
+                <h2 class="album-feed__title">Featured Photographers</h2>
+                <p class="album-feed__subtitle">Discover highlighted collections from local photographers</p>
+            </div>
+            
+            <div class="album-feed-list" id="albumFeedList">
+                <div class="album-feed__loader">
+                    <div class="loader"></div>
+                    <p>Loading photographers...</p>
+                </div>
+            </div>
+
+            <div id="albumModal" class="album-modal" aria-hidden="true">
+                <div class="album-modal__overlay"></div>
+                <div class="album-modal__content">
+                    <button class="album-modal__close" aria-label="Close album view">×</button>
+                    <div class="album-modal__header">
+                        <img class="album-modal__cover" id="modalCoverImage" src="" alt="Album cover">
+                        <div class="album-modal__info">
+                            <h3 id="modalAlbumTitle"></h3>
+                            <p class="album-modal__photographer" id="modalPhotographer"></p>
+                            <p class="album-modal__description" id="modalDescription"></p>
+                        </div>
+                    </div>
+                    <div class="album-modal__gallery" id="modalGallery"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const hamburgerBtn = document.querySelector('.dash-hamburger__btn');
+            const hamburgerMenu = document.querySelector('.dash-hamburger__menu');
+            const themeToggleBtn = document.getElementById('theme-toggle-btn');
+            const savedTheme = localStorage.getItem('dashboardTheme');
+            const albumModal = document.getElementById('albumModal');
+            const modalClose = document.querySelector('.album-modal__close');
+
+            // Theme management
+            function applyTheme(theme) {
+                const isLight = theme === 'light';
+                document.body.classList.toggle('theme-light', isLight);
+                document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
+
+                if (themeToggleBtn) {
+                    themeToggleBtn.setAttribute('aria-pressed', String(isLight));
+                    themeToggleBtn.setAttribute('aria-label', isLight ? 'Switch to dark theme' : 'Switch to light theme');
+                    themeToggleBtn.setAttribute('title', isLight ? 'Switch to dark theme' : 'Switch to light theme');
+                }
+            }
+
+            async function persistTheme(theme) {
+                localStorage.setItem('dashboardTheme', theme);
+
+                try {
+                    const response = await fetch('/api/preferences/theme', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({ theme })
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`Theme save failed with status ${response.status}`);
+                    }
+                } catch (error) {
+                    console.error('Unable to save theme preference to server:', error);
+                }
+            }
+
+            async function loadTheme() {
+                if (savedTheme === 'light' || savedTheme === 'dark') {
+                    applyTheme(savedTheme);
+                } else {
+                    applyTheme('dark');
+                }
+
+                try {
+                    const response = await fetch('/api/preferences/theme');
+
+                    if (!response.ok) {
+                        throw new Error(`Theme load failed with status ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    const theme = data.theme === 'light' ? 'light' : 'dark';
+                    applyTheme(theme);
+                    localStorage.setItem('dashboardTheme', theme);
+                } catch (error) {
+                    console.error('Unable to load theme preference from server:', error);
+                }
+            }
+
+            loadTheme();
+
+            if (themeToggleBtn) {
+                themeToggleBtn.addEventListener('click', async () => {
+                    const nextTheme = document.body.classList.contains('theme-light') ? 'dark' : 'light';
+                    applyTheme(nextTheme);
+                    await persistTheme(nextTheme);
+                });
+            }
+
+            // Hamburger menu
+            if (hamburgerBtn && hamburgerMenu) {
+                const closeMenu = () => {
+                    hamburgerMenu.classList.remove('active');
+                    hamburgerBtn.classList.remove('active');
+                    hamburgerBtn.setAttribute('aria-expanded', 'false');
+                };
+
+                hamburgerBtn.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    const isOpen = hamburgerMenu.classList.toggle('active');
+                    hamburgerBtn.classList.toggle('active', isOpen);
+                    hamburgerBtn.setAttribute('aria-expanded', String(isOpen));
+                });
+
+                document.addEventListener('click', (event) => {
+                    if (!event.target.closest('.dash-hamburger')) {
+                        closeMenu();
+                    }
+                });
+
+                hamburgerMenu.addEventListener('click', () => {
+                    closeMenu();
+                });
+            }
+
+            // Album feed functionality
+            async function loadAlbums() {
+                try {
+                    const response = await fetch('/api/albums');
+                    if (!response.ok) {
+                        throw new Error(`Failed to load albums: ${response.status}`);
+                    }
+
+                    const albums = await response.json();
+                    renderAlbumsByPhotographer(albums);
+                } catch (error) {
+                    console.error('Error loading albums:', error);
+                    document.getElementById('albumFeedList').innerHTML = `
+                        <div class="album-feed__loader">
+                            <p>Unable to load albums. Please try again later.</p>
+                        </div>
+                    `;
+                }
+            }
+
+            function groupAlbumsByPhotographer(albums) {
+                const grouped = {};
+                albums.forEach(album => {
+                    if (!grouped[album.photographer]) {
+                        grouped[album.photographer] = {
+                            photographer: album.photographer,
+                            photographerId: album.photographerId,
+                            albums: []
+                        };
+                    }
+                    grouped[album.photographer].albums.push(album);
+                });
+                return Object.values(grouped);
+            }
+
+            function renderAlbumsByPhotographer(albums) {
+                if (!albums || albums.length === 0) {
+                    document.getElementById('albumFeedList').innerHTML = `
+                        <div class="album-feed__loader">
+                            <p>No albums available yet.</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                const groupedData = groupAlbumsByPhotographer(albums);
+                const feedList = document.getElementById('albumFeedList');
+                
+                feedList.innerHTML = groupedData.map(group => `
+                    <div class="photographer-row">
+                        <div class="photographer-header">
+                            <a href="/profile/${group.photographerId || group.photographer.toLowerCase().replace(/\s+/g, '-')}" class="photographer-name">
+                                <h3>${group.photographer}</h3>
+                            </a>
+                            <div class="photographer-stats">
+                                <span>📸 ${group.albums.length} album${group.albums.length !== 1 ? 's' : ''}</span>
+                                <span>⭐ ${(group.albums[0]?.rating || 5.0).toFixed(1)}</span>
+                            </div>
+                        </div>
+                        <div class="albums-container" data-photographer="${group.photographer}">
+                            ${group.albums.map(album => `
+                                <div class="album-card" data-album-id="${album.id}">
+                                    <img class="album-card__image" src="${album.coverImage}" alt="${album.title}">
+                                    <div class="album-card__overlay"></div>
+                                    <div class="album-card__content">
+                                        <span class="album-card__badge">📸 ${album.photoCount}</span>
+                                        <h3 class="album-card__title">${album.title}</h3>
+                                        <p class="album-card__artist">${album.photographer}</p>
+                                        <div class="album-card__meta">
+                                            <span class="album-card__meta-item">⭐ ${album.rating || 5.0}</span>
+                                            <span class="album-card__meta-item">❤️ ${album.likes || 0}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `).join('');
+
+                // Add click handlers to album cards
+                document.querySelectorAll('.album-card').forEach(card => {
+                    card.addEventListener('click', () => {
+                        const albumId = card.dataset.albumId;
+                        const album = albums.find(a => a.id === albumId);
+                        if (album) {
+                            openAlbumModal(album);
+                        }
+                    });
+                });
+            }
+
+            function openAlbumModal(album) {
+                document.getElementById('modalCoverImage').src = album.coverImage;
+                document.getElementById('modalAlbumTitle').textContent = album.title;
+                document.getElementById('modalPhotographer').textContent = `by ${album.photographer}`;
+                document.getElementById('modalDescription').textContent = album.description || 'A beautiful collection by this photographer.';
+
+                const galleryContainer = document.getElementById('modalGallery');
+                galleryContainer.innerHTML = (album.photos || []).map(photo => `
+                    <img class="album-modal__image" src="${photo}" alt="Album photo">
+                `).join('');
+
+                albumModal.setAttribute('aria-hidden', 'false');
+            }
+
+            function closeAlbumModal() {
+                albumModal.setAttribute('aria-hidden', 'true');
+            }
+
+            if (modalClose) {
+                modalClose.addEventListener('click', closeAlbumModal);
+            }
+
+            albumModal.addEventListener('click', (event) => {
+                if (event.target === albumModal || event.target === document.querySelector('.album-modal__overlay')) {
+                    closeAlbumModal();
+                }
+            });
+
+            // Keyboard support for modal
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && albumModal.getAttribute('aria-hidden') === 'false') {
+                    closeAlbumModal();
+                }
+            });
+
+            // Load albums on page load
+            loadAlbums();
+        });
+    </script>
+</body>
+</html>
